@@ -10,7 +10,8 @@ local voiceMode = 2
 local voiceModes = {}
 local usingRadio = false
 -- sets the current radio state boolean
-AddEventHandler("pma-voice:radioActive", function(radioTalking) usingRadio = radioTalking end)
+-- slot is 1 for the primary radio, 2 for the secondary radio
+AddEventHandler("pma-voice:radioActive", function(radioTalking, slot) usingRadio = radioTalking end)
 -- changes the current voice range index
 AddEventHandler('pma-voice:setTalkingMode', function(newTalkingRange) voiceMode = newTalkingRange end)
 -- returns registered voice modes from shared.lua's `Cfg.voiceModes`

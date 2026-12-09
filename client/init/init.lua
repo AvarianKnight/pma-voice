@@ -32,11 +32,16 @@ AddEventHandler('onClientResourceStart', function(resource)
 	})
 
 	local radioChannel = LocalPlayer.state.radioChannel or 0
+	local secondaryRadioChannel = LocalPlayer.state.secondaryRadioChannel or 0
 	local callChannel = LocalPlayer.state.callChannel or 0
 
 	-- Reinitialize channels if they're set.
 	if radioChannel ~= 0 then
 		setRadioChannel(radioChannel)
+	end
+
+	if secondaryRadioChannel ~= 0 then
+		setSecondaryRadioChannel(secondaryRadioChannel)
 	end
 
 	if callChannel ~= 0 then

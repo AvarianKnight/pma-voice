@@ -37,7 +37,7 @@ end
 ---@param source number the player to set the call off
 ---@param _callChannel number the channel to set the player to (or 0 to remove them from any call channel)
 function setPlayerCall(source, _callChannel)
-	if GetConvarInt('voice_enableCalls', 1) ~= 1 then return end
+	if not areCallsEnabled() then return end
 	voiceData[source] = voiceData[source] or defaultTable(source)
 	local isResource = GetInvokingResource()
 	local plyVoice = voiceData[source]

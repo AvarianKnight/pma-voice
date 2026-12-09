@@ -44,6 +44,36 @@ end
 Player = Player
 Entity = Entity
 
+--- Backwards compatibility for convars that got renamed (phone -> call).
+--- The new name always wins, if only the old name is set we use that instead.
+---@param newName string the current convar name
+---@param oldName string the convar name used before the rename
+---@param default number the default value if neither is set
+---@return number value
+function getConvarIntCompat(newName, oldName, default)
+	if GetConvar(newName, '__pma_unset__') ~= '__pma_unset__' then
+		return GetConvarInt(newName, default)
+	end
+	if GetConvar(oldName, '__pma_unset__') ~= '__pma_unset__' then
+		return GetConvarInt(oldName, default)
+	end
+	return default
+end
+
+--- `voice_defaultCallVolume`, falls back to the old `voice_defaultPhoneVolume`
+function getDefaultCallVolume()
+	return getConvarIntCompat('voice_defaultCallVolume', 'voice_defaultPhoneVolume', 60)
+end
+
+--- `voice_enableCalls`, falls back to the old `voice_enablePhones`
+function areCallsEnabled()
+	return getConvarIntCompat('voice_enableCalls', 'voice_enablePhones', 1) == 1
+end
+
+--- radio slots, players can be in one channel per slot at the same time
+RADIO_PRIMARY = 1
+RADIO_SECONDARY = 2
+
 if GetConvar('voice_useNativeAudio', 'false') == 'true' then
 	-- native audio distance seems to be larger then regular gta units
 	Cfg.voiceModes = {

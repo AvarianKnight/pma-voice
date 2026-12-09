@@ -4,15 +4,33 @@ local mutedPlayers = {}
 local volumes = {
 	-- people are setting this to 1 instead of 1.0 and expecting it to work.
 	['radio'] = GetConvarInt('voice_defaultRadioVolume', 60) / 100,
-	['call'] = GetConvarInt('voice_defaultCallVolume', 60) / 100,
+	['secondaryRadio'] = GetConvarInt('voice_defaultSecondaryRadioVolume', GetConvarInt('voice_defaultRadioVolume', 60)) / 100,
+	['call'] = getDefaultCallVolume() / 100,
 	['click_on'] = GetConvarInt('voice_onClickVolume', 10) / 100,
 	['click_off'] = GetConvarInt('voice_offClickVolume', 3) / 100,
 }
 
 radioEnabled, radioPressed, mode = true, false, GetConvarInt('voice_defaultVoiceMode', 2)
+-- every player on any of our radios -> if they're currently talking to us, built from radioSlots
 radioData = {}
 callData = {}
 submixIndicies = {}
+--- per radio slot data
+--- channel: the channel we want to be on (set as soon as we ask the server)
+--- syncedChannel: the channel the members table belongs to (set once the server syncs us)
+--- members: [serverId] = isTalking
+--- moduleType: the volume & submix used for this radio
+radioSlots = {
+	[RADIO_PRIMARY] = { channel = 0, syncedChannel = 0, members = {}, moduleType = 'radio' },
+	[RADIO_SECONDARY] = { channel = 0, syncedChannel = 0, members = {}, moduleType = 'secondaryRadio' },
+}
+-- the radio slot we're currently talking on, or nil
+activeRadioSlot = nil
+
+--- backwards compatibility, 'phone' got renamed to 'call'
+local volumeTypeAliases = {
+	['phone'] = 'call',
+}
 --- function setVolume
 --- Toggles the players volume
 ---@param volume number between 0 and 100
@@ -20,11 +38,15 @@ submixIndicies = {}
 function setVolume(volume, volumeType)
 	type_check({ volume, "number" })
 	local volumeFraction = volume / 100
+	volumeType = volumeTypeAliases[volumeType] or volumeType
 
 	if volumeType then
 		local volumeTbl = volumes[volumeType]
 		if volumeTbl then
 			LocalPlayer.state:set(volumeType, volume, true)
+			if volumeType == 'call' then
+				LocalPlayer.state:set('phone', volume, true)
+			end
 			volumes[volumeType] = volumeFraction
 			resyncVolume(volumeType, volumeFraction)
 		else
@@ -35,6 +57,7 @@ function setVolume(volume, volumeType)
 			volumes[volumeType] = volumeFraction
 			LocalPlayer.state:set(volumeType, volume, true)
 		end
+		LocalPlayer.state:set('phone', volume, true)
 		resyncVolume("all", volumeFraction)
 	end
 end
@@ -44,6 +67,12 @@ exports('setRadioVolume', function(vol)
 end)
 exports('getRadioVolume', function()
 	return volumes['radio'] * 100
+end)
+exports('setSecondaryRadioVolume', function(vol)
+	setVolume(vol, 'secondaryRadio')
+end)
+exports('getSecondaryRadioVolume', function()
+	return volumes['secondaryRadio'] * 100
 end)
 exports("setCallVolume", function(vol)
 	setVolume(vol, 'call')
@@ -91,6 +120,25 @@ SetAudioSubmixOutputVolumes(
 AddAudioSubmixOutput(radioEffectId, 0)
 submixIndicies['radio'] = radioEffectId
 
+-- the secondary radio uses the same effect, but by default its mirrored (louder on the right side)
+-- so players can tell which radio someone is talking on, set `voice_mirrorSecondaryRadio` to 0 to disable this.
+local mirrorSecondaryRadio = GetConvarInt('voice_mirrorSecondaryRadio', 1) == 1
+local secondaryRadioEffectId = CreateAudioSubmix('SecondaryRadio')
+SetAudioSubmixEffectRadioFx(secondaryRadioEffectId, 0)
+SetAudioSubmixEffectParamInt(secondaryRadioEffectId, 0, GetHashKey('default'), 1)
+SetAudioSubmixOutputVolumes(
+	secondaryRadioEffectId,
+	0,
+	mirrorSecondaryRadio and 0.25 or 1.0 --[[ frontLeftVolume ]],
+	mirrorSecondaryRadio and 1.0 or 0.25 --[[ frontRightVolume ]],
+	0.0 --[[ rearLeftVolume ]],
+	0.0 --[[ rearRightVolume ]],
+	1.0 --[[ channel5Volume ]],
+	1.0 --[[ channel6Volume ]]
+)
+AddAudioSubmixOutput(secondaryRadioEffectId, 0)
+submixIndicies['secondaryRadio'] = secondaryRadioEffectId
+
 local callEffectId = CreateAudioSubmix('Call')
 SetAudioSubmixOutputVolumes(
 	callEffectId,
@@ -119,10 +167,11 @@ TriggerEvent("pma-voice:registerCustomSubmixes")
 
 --- export setEffectSubmix
 --- Sets a user defined audio submix for radio and phonecall effects
----@param type string either "call" or "radio"
+---@param type string either "call", "radio" or "secondaryRadio"
 ---@param effectId number submix id returned from CREATE_AUDIO_SUBMIX
 exports("setEffectSubmix", function(type, effectId)
 	type_check({ type, "string" }, { effectId, "number" })
+	type = volumeTypeAliases[type] or type
 	if submixIndicies[type] then
 		submixIndicies[type] = effectId
 	end
@@ -150,7 +199,6 @@ function toggleVoice(plySource, enabled, moduleType)
 	logger.verbose('[main] Updating %s to talking: %s with submix %s', plySource, enabled, moduleType)
 	local distance = currentTargets[plySource]
 	if enabled and (not distance or distance > 4.0) then
-		print(volumes[moduleType])
 		MumbleSetVolumeOverrideByServerId(plySource, enabled and volumes[moduleType])
 		if GetConvarInt('voice_enableSubmix', 1) == 1 then
 			if moduleType then
@@ -176,24 +224,30 @@ function toggleVoice(plySource, enabled, moduleType)
 	end
 end
 
-local function updateVolumes(voiceTable, override)
-	for serverId, talking in pairs(voiceTable) do
-		if serverId == playerServerId then goto skip_iter end
-		MumbleSetVolumeOverrideByServerId(serverId, talking and override or -1.0)
-		::skip_iter::
+--- updates a players voice, radio talking wins over calls, if they're in neither their voice gets reset
+---@param plySource number the players server id
+function updatePlayerVoice(plySource)
+	if plySource == playerServerId then return end
+	local moduleType = isRadioEnabled() and getRadioTalkingType(plySource)
+	if moduleType then
+		toggleVoice(plySource, true, moduleType)
+	elseif callData[plySource] then
+		toggleVoice(plySource, true, 'call')
+	else
+		toggleVoice(plySource, false, 'radio')
 	end
 end
 
 --- resyncs the call/radio/etc volume to the new volume
----@param volumeType any
-function resyncVolume(volumeType, newVolume)
-	if volumeType == "all" then
-		resyncVolume("radio", newVolume)
-		resyncVolume("call", newVolume)
-	elseif volumeType == "radio" then
-		updateVolumes(radioData, newVolume)
-	elseif volumeType == "call" then
-		updateVolumes(callData, newVolume)
+--- volumes[] is already updated at this point, so we just have to re-apply everyones voice
+function resyncVolume(_volumeType, _newVolume)
+	for tgt, _ in pairs(radioData) do
+		updatePlayerVoice(tgt)
+	end
+	for tgt, _ in pairs(callData) do
+		if radioData[tgt] == nil then
+			updatePlayerVoice(tgt)
+		end
 	end
 end
 
@@ -322,15 +376,13 @@ end
 --- calls should always be last because they're assumed to always be enabled so
 --- theres no delay in talking.
 function handleRadioAndCallInit()
-	for tgt, enabled in pairs(radioData) do
-		if tgt ~= playerServerId then
-			toggleVoice(tgt, enabled, 'radio')
-		end
+	for tgt, _ in pairs(radioData) do
+		updatePlayerVoice(tgt)
 	end
 
-	for tgt, enabled in pairs(callData) do
-		if tgt ~= playerServerId then
-			toggleVoice(tgt, true, 'call')
+	for tgt, _ in pairs(callData) do
+		if radioData[tgt] == nil then
+			updatePlayerVoice(tgt)
 		end
 	end
 end

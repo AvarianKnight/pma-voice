@@ -17,6 +17,7 @@ function defaultTable(source)
 	handleStateBagInitilization(source)
 	return {
 		radio = 0,
+		secondaryRadio = 0,
 		call = 0,
 		lastRadio = 0,
 		lastCall = 0
@@ -26,12 +27,18 @@ end
 function handleStateBagInitilization(source)
 	local plyState = Player(source).state
 	if not plyState.pmaVoiceInit then
-		plyState:set('radio', GetConvarInt('voice_defaultRadioVolume', 30), true)
-		plyState:set('call', GetConvarInt('voice_defaultCallVolume', 60), true)
+		local radioVolume = GetConvarInt('voice_defaultRadioVolume', 30)
+		local callVolume = getDefaultCallVolume()
+		plyState:set('radio', radioVolume, true)
+		plyState:set('secondaryRadio', GetConvarInt('voice_defaultSecondaryRadioVolume', radioVolume), true)
+		plyState:set('call', callVolume, true)
+		-- backwards compatibility, 'phone' got renamed to 'call'
+		plyState:set('phone', callVolume, true)
 		plyState:set('submix', nil, true)
 		plyState:set('proximity', {}, true)
 		plyState:set('callChannel', 0, true)
 		plyState:set('radioChannel', 0, true)
+		plyState:set('secondaryRadioChannel', 0, true)
 		plyState:set('voiceIntent', 'speech', true)
 		-- We want to save voice inits because we'll automatically reinitalize calls and channels
 		plyState:set('pmaVoiceInit', true, false)
@@ -76,7 +83,7 @@ CreateThread(function()
 	end
 
 	local radioVolume = GetConvarInt("voice_defaultRadioVolume", 30)
-	local callVolume = GetConvarInt("voice_defaultCallVolume", 60)
+	local callVolume = getDefaultCallVolume()
 
 	-- When casted to an integer these get set to 0 or 1, so warn on these values that they don't work
 	if
@@ -107,7 +114,11 @@ AddEventHandler("playerDropped", function()
 		local plyData = voiceData[source]
 
 		if plyData.radio ~= 0 then
-			removePlayerFromRadio(source, plyData.radio)
+			removePlayerFromRadio(source, plyData.radio, RADIO_PRIMARY)
+		end
+
+		if plyData.secondaryRadio ~= 0 then
+			removePlayerFromRadio(source, plyData.secondaryRadio, RADIO_SECONDARY)
 		end
 
 		if plyData.call ~= 0 then

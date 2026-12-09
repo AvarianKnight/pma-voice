@@ -146,6 +146,7 @@ end)
 -- cache talking status so we only send a nui message when its not the same as what it was before
 local lastTalkingStatus = false
 local lastRadioStatus = false
+local lastRadioSlot = 0
 local voiceState = "proximity"
 CreateThread(function()
 	TriggerEvent('chat:addSuggestion', '/muteply', 'Mutes the player with the specified id', {
@@ -160,11 +161,14 @@ CreateThread(function()
 		-- Leave the check here as we don't want to do any of this logic
 		if GetConvarInt('voice_enableUi', 1) == 1 then
 			local curTalkingStatus = MumbleIsPlayerTalking(PlayerId()) == 1
-			if lastRadioStatus ~= radioPressed or lastTalkingStatus ~= curTalkingStatus then
+			local curRadioSlot = activeRadioSlot or 0
+			if lastRadioStatus ~= radioPressed or lastTalkingStatus ~= curTalkingStatus or lastRadioSlot ~= curRadioSlot then
 				lastRadioStatus = radioPressed
 				lastTalkingStatus = curTalkingStatus
+				lastRadioSlot = curRadioSlot
 				sendUIMessage({
 					usingRadio = lastRadioStatus,
+					radioSlot = lastRadioSlot,
 					talking = lastTalkingStatus
 				})
 			end

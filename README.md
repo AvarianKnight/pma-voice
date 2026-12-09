@@ -1,9 +1,15 @@
-## PLEASE NOTE: Currently master branch has some breaking changes
+## Backwards compatibility
 
-If you previously used `voice_defaultPhoneVolume` you will instead need to use `voice_defaultCallVolume`
-If you previously used `voice_enablePhones` you will instead need to use `voice_enableCalls`
+Upstream renamed everything that used 'phone' to 'call', this fork keeps the old names working:
 
-If you were previously using the state bag getter `Player(source).state.phone` you will instead need to use `Player(source).state.call`
+* `voice_defaultPhoneVolume` still works, `voice_defaultCallVolume` wins if both are set
+* `voice_enablePhones` still works, `voice_enableCalls` wins if both are set
+* The state bag `Player(source).state.phone` is still set (same value as `Player(source).state.call`)
+* `setVolume(volume, 'phone')` and `setEffectSubmix('phone', submixId)` are treated as `'call'`
+
+## Secondary radio
+
+Players can be in two radio channels at the same time, see [Secondary radio](docs/secondaryRadio.md).
 
 # pma-voice
 A voice system designed around the use of FiveM/RedM internal mumble server.
@@ -72,6 +78,9 @@ All of the configs here are set using `setr [voice_configOption] [int]` OR `setr
 | voice_enableSubmix      |    1    | Enables the submix which adds a radio/call style submix to their voice **NOTE: Submixs require native audio** | int          |
 | voice_enableRadioAnim        |   1     | Enables (grab shoulder mic) animation while talking on the radio.          | int          |
 | voice_defaultRadio           |   LMENU  | The default key to use the radio. You can find a list of valid keys [in the FiveM docs](https://docs.fivem.net/docs/game-references/input-mapper-parameter-ids/keyboard/)                             | string       |
+| voice_defaultSecondaryRadio  |  CAPITAL | The default key to use the [secondary radio](docs/secondaryRadio.md).                       | string       |
+| voice_defaultSecondaryRadioVolume | voice_defaultRadioVolume | The default volume of the secondary radio (has to be between 1 and 100) | int |
+| voice_mirrorSecondaryRadio   |    1     | Puts the secondary radio louder on the right side so players can tell both radios apart | int |
 
 ### Sync
 
@@ -110,6 +119,9 @@ This would only allow the superadmin group to mute players.
 |---------------------|-----------------------------|--------------|
 | [setVoiceProperty](docs/client-setters/setVoiceProperty.md)    | Set config options          | string, any  |
 | [setRadioChannel](docs/client-setters/setRadioChannel.md)     | Set radio channel           | int          |
+| [setSecondaryRadioChannel](docs/secondaryRadio.md)     | Set secondary radio channel | int          |
+| [setSecondaryRadioVolume](docs/secondaryRadio.md)     | Set secondary radio volume for player | int |
+| [removePlayerFromSecondaryRadio](docs/secondaryRadio.md) | Remove player from secondary radio |   |
 | [setCallChannel](docs/client-setters/setCallChannel.md)      | Set call channel            | int          |
 | [setRadioVolume](docs/client-setters/setRadioVolume.md)      | Set radio volume for player | int          |
 | [setCallVolume](docs/client-setters/setCallVolume.md)        | Set call volume for player  | int          |
@@ -144,6 +156,7 @@ The majority of setters are done through player states.
 |---------------|--------------------------------------------------------------|--------------|
 | [proximity](docs/state-getters/stateBagGetters.md)     | Returns a table with the mode index, distance, and mode name | table        |
 | [radioChannel](docs/state-getters/stateBagGetters.md)  | Returns the players current radio channel, or 0 for none     | int          |
+| [secondaryRadioChannel](docs/secondaryRadio.md)  | Returns the players current secondary radio channel, or 0 for none | int |
 | [callChannel](docs/state-getters/stateBagGetters.md)   | Returns the players current call channel, or 0 for none      | int          |
 | [disableRadio](docs/state-getters/stateBagGetters.md)   | Returns if the players radio is currently disabled, or 0 if its not. This is expected to be use as a bitwise, do *not* use a bool | int          |
 
@@ -154,7 +167,7 @@ These are events designed for third-party resource integration. These are emitte
 | Event                    | Description                                                  | Event Params   |
 |--------------------------|--------------------------------------------------------------|----------------|
 | [pma-voice:settingsCallback](docs/client-getters/events.md) | When emited it will return the current pma-voice settings. | cb(voiceSettings) |
-| [pma-voice:radioActive](docs/client-getters/events.md) | Triggered when the radio is activated / deactivated | boolean |
+| [pma-voice:radioActive](docs/client-getters/events.md) | Triggered when the radio is activated / deactivated | boolean, int (radio slot) |
 | [pma-voice:setTalkingMode](docs/client-getters/events.md) | Triggered on proximity mode change with the voice mode id | int |
 
 
@@ -164,7 +177,8 @@ These are events designed for third-party resource integration. These are emitte
 
 | Export               | Description                          | Parameter(s) |
 |----------------------|--------------------------------------|--------------|
-| [setPlayerRadio](docs/server-setters/setPlayerRadio.md)       | Sets the players radio channel       | int, int     |
+| [setPlayerRadio](docs/server-setters/setPlayerRadio.md)       | Sets the players radio channel       | int, int, int (opt. slot) |
+| [setPlayerSecondaryRadio](docs/secondaryRadio.md)       | Sets the players secondary radio channel | int, int |
 | [setPlayerCall](docs/server-setters/setPlayerCall.md)        | Sets the players call channel        | int, int     |
 | [addChannelCheck](docs/server-setters/addChannelCheck.md)      | Adds a channel check to the players radio channel | int, function |
 | [removeChannelCheck](docs/server-setters/removeChannelCheck.md)      | Removes a channel check for the players radio channel | int |
@@ -178,6 +192,7 @@ You can access the state with `Player(source).state['state bag here']`
 |---------------|--------------------------------------------------------------|--------------|
 | [proximity](docs/state-getters/stateBagGetters.md)     | Returns a table with the mode index, distance, and mode name | table        |
 | [radioChannel](docs/state-getters/stateBagGetters.md)  | Returns the players current radio channel, or 0 for none     | int          |
+| [secondaryRadioChannel](docs/secondaryRadio.md)  | Returns the players current secondary radio channel, or 0 for none | int |
 | [callChannel](docs/state-getters/stateBagGetters.md)   | Returns the players current call channel, or 0 for none      | int          |
 | [voiceIntent](docs/state-getters/stateBagGetters.md) | Returns the players current voice intent, either 'speech' or 'music' | string |
 | [disableRadio](docs/state-getters/stateBagGetters.md)   | Returns if the players radio is currently disabled, or 0 if its not. This is expected to be use as a bitwise, do *not* use a bool | int          |

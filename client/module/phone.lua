@@ -6,32 +6,32 @@ RegisterNetEvent('pma-voice:syncCallData', function(callTable, channel)
 end)
 
 RegisterNetEvent('pma-voice:addPlayerToCall', function(plySource)
-	toggleVoice(plySource, true, 'call')
 	callData[plySource] = true
+	updatePlayerVoice(plySource)
 end)
 
 RegisterNetEvent('pma-voice:removePlayerFromCall', function(plySource)
 	if plySource == playerServerId then
-		for tgt, _ in pairs(callData) do
-			if tgt ~= playerServerId then
-				toggleVoice(tgt, false, 'call')
-			end
-		end
+		local oldCallData = callData
 		callData = {}
+		for tgt, _ in pairs(oldCallData) do
+			-- keeps their radio voice if they're talking to us on the radio
+			updatePlayerVoice(tgt)
+		end
 		MumbleClearVoiceTargetPlayers(voiceTarget)
-		addVoiceTargets((radioPressed and isRadioEnabled()) and radioData or {}, callData)
+		addVoiceTargets(getRadioTargets(), callData)
 	else
 		callData[plySource] = nil
-		toggleVoice(plySource, radioData[plySource], 'call')
+		updatePlayerVoice(plySource)
 		if MumbleIsPlayerTalking(PlayerId()) then
 			MumbleClearVoiceTargetPlayers(voiceTarget)
-			addVoiceTargets((radioPressed and isRadioEnabled()) and radioData or {}, callData)
+			addVoiceTargets(getRadioTargets(), callData)
 		end
 	end
 end)
 
 function setCallChannel(channel)
-	if GetConvarInt('voice_enableCalls', 1) ~= 1 then return end
+	if not areCallsEnabled() then return end
 	TriggerServerEvent('pma-voice:setPlayerCall', channel)
 	callChannel = channel
 	sendUIMessage({
@@ -53,6 +53,6 @@ exports('removePlayerFromCall', function()
 end)
 
 RegisterNetEvent('pma-voice:clSetPlayerCall', function(_callChannel)
-	if GetConvarInt('voice_enableCalls', 1) ~= 1 then return end
+	if not areCallsEnabled() then return end
 	callChannel = _callChannel
 end)

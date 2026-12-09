@@ -6,8 +6,11 @@
 			<p v-if="voice.callInfo !== 0" :class="{ talking: voice.talking }">
 				[Call]
 			</p>
-			<p v-if="voice.radioEnabled && voice.radioChannel !== 0" :class="{ talking: voice.usingRadio }">
+			<p v-if="voice.radioEnabled && voice.radioChannel !== 0" :class="{ talking: voice.usingRadio && voice.radioSlot !== 2 }">
 				{{ voice.radioChannel }} Mhz [Radio]
+			</p>
+			<p v-if="voice.radioEnabled && voice.secondaryRadioChannel !== 0" :class="{ talking: voice.usingRadio && voice.radioSlot === 2 }">
+				{{ voice.secondaryRadioChannel }} Mhz [Radio 2]
 			</p>
 			<p v-if="voice.voiceModes.length" :class="{ talking: voice.talking }">
 				{{ voice.voiceModes[voice.voiceMode][1] }} [Range]
@@ -26,6 +29,8 @@ export default {
 			voiceModes: [],
 			voiceMode: 0,
 			radioChannel: 0,
+			secondaryRadioChannel: 0,
+			radioSlot: 0,
 			radioEnabled: true,
 			usingRadio: false,
 			callInfo: 0,
@@ -56,6 +61,14 @@ export default {
 				voice.radioChannel = data.radioChannel;
 			}
 
+			if (data.secondaryRadioChannel !== undefined) {
+				voice.secondaryRadioChannel = data.secondaryRadioChannel;
+			}
+
+			if (data.radioSlot !== undefined) {
+				voice.radioSlot = data.radioSlot;
+			}
+
 			if (data.radioEnabled !== undefined) {
 				voice.radioEnabled = data.radioEnabled;
 			}
@@ -72,7 +85,7 @@ export default {
 				voice.talking = data.talking;
 			}
 
-			if (data.sound && voice.radioEnabled && voice.radioChannel !== 0) {
+			if (data.sound && voice.radioEnabled && (voice.radioChannel !== 0 || voice.secondaryRadioChannel !== 0)) {
 				let click = document.getElementById(data.sound);
 				// discard these errors as its usually just a 'uncaught promise' from two clicks happening too fast.
 				click.load();
