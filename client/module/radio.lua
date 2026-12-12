@@ -125,7 +125,7 @@ end
 --- exports setRadioChannel
 --- sets the local players current radio channel and updates the server
 exports('setRadioChannel', setRadioChannel)
--- mumble-voip compatability
+-- mumble-voip compatibility
 exports('SetRadioChannel', setRadioChannel)
 
 --- exports removePlayerFromRadio
