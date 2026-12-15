@@ -72,5 +72,6 @@ end
 exports('setPlayerCall', setPlayerCall)
 
 RegisterNetEvent('pma-voice:setPlayerCall', function(callChannel)
+	if GetConvarInt('voice_serverManagedCalls', 0) == 1 then return end
 	setPlayerCall(source, callChannel)
 end)
